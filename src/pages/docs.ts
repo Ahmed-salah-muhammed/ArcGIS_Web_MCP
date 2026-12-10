@@ -87,7 +87,7 @@ export const TOOL_DOCS: ToolDoc[] = [
 			{ name: "move", does: "To a folder, or to the root" },
 			{ name: "protect", does: "Turn on delete protection" },
 			{ name: "unprotect", does: "Turn off delete protection" },
-			{ name: "delete", does: "Delete the item (protected items are refused)", confirm: "always" },
+			{ name: "delete", does: "Delete the item (protected items are refused); a Hub site's web address is released with it", confirm: "always" },
 			{ name: "dependencies", does: "What the item uses, and what uses it" },
 			{ name: "export", does: "A feature layer to CSV, GeoJSON, Shapefile, File Geodatabase, Excel, GeoPackage or KML, with a download link; wait=false returns at once with a job" },
 			{ name: "job_status", does: "Where a publish or export job stands (job_id + job_type), for a job that was not waited for" },

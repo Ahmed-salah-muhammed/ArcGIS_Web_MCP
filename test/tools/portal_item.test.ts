@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exportItem, item, itemWrite, jobStatus, suggestMetadata } from "../../src/tools/portal_item/handler";
-import { fakeCtx, ID, ID2, silence, SVC, USER } from "../helpers";
+import { fakeCtx, ID, ID2, props, silence, SVC, USER } from "../helpers";
 
 describe("portal_item: read", () => {
 	it("get lists a feature service's layers and tables with their index", async () => {
@@ -71,6 +71,69 @@ describe("portal_item: write", () => {
 		});
 		await itemWrite(ctx, { action: "move", item_id: ID });
 		expect(calls.at(-1)!.params).toEqual({ folder: "/" });
+	});
+});
+
+// A site's addresses are read and released the way @esri/hub-common's deleteSite does it; the two endpoints were checked
+// against hub.arcgis.com in 2026-12 (GET /domains?siteId= answers a list, empty when the site has none).
+describe("portal_item: deleting a Hub site", () => {
+	const HOST = "parks-acme.hub.arcgis.com";
+	const PAGE = "e".repeat(32);
+	const site = (extra: Record<string, (p: Record<string, unknown>) => unknown> = {}) => fakeCtx({
+		[`/content/items/${ID}`]: () => ({ id: ID, title: "Parks", type: "Hub Site Application", owner: "jdoe_gis", url: `https://${HOST}` }),
+		[`/content/items/${ID}/data`]: () => ({ values: { pages: [{ id: PAGE, title: "About", slug: "about" }] } }),
+		[`/content/items/${ID}/dependencies/listDependentsTo`]: () => ({ list: [] }),
+		[`${USER}/items/${ID}/delete`]: () => ({ success: true }),
+		[`GET /domains?siteId=${ID}`]: () => ({ status: 200, body: [{ id: "9001", hostname: HOST, siteId: ID, clientKey: "K" }] }),
+		"DELETE /domains": () => ({ status: 200, body: null }),
+		...extra,
+	});
+
+	it("shows the address and the pages before asking; nothing is released or deleted without confirm", async () => {
+		const { ctx, calls } = site();
+		const e: any = await itemWrite(ctx, { action: "delete", item_id: ID }).catch((x) => x);
+		expect(e).toMatchObject({ code: "confirm_required", preview: { site: { addresses: [HOST], pages: [{ id: PAGE, title: "About" }] } } });
+		expect(e.hint).toBe(`Its address (${HOST}) is released: anyone can take it afterwards. Its pages are items of their own and stay: delete them too if they are no longer needed.`);
+		expect(calls.filter((c) => c.via === "hub").map((c) => c.url)).toEqual([`GET /domains?siteId=${ID}`]);
+		expect(calls.some((c) => c.url.endsWith("/delete"))).toBe(false);
+	});
+
+	it("releases the address first, then deletes the item", async () => {
+		silence();
+		const { ctx, calls } = site();
+		const out = await itemWrite(ctx, { action: "delete", item_id: ID, confirm: true, permanent: true });
+		const tail = calls.slice(-2).map((c) => c.url.replace(/^.*sharing\/rest\//, ""));
+		expect(tail).toEqual([`DELETE /domains/?siteId=${ID}`, `content/users/jdoe_gis/items/${ID}/delete`]);
+		expect(calls.at(-1)!.params).toEqual({ permanentDelete: true });
+		expect(out).toEqual({ item_id: ID, deleted: true, released_addresses: [HOST], pages_left: [{ id: PAGE, title: "About" }] });
+	});
+
+	it("if Hub refuses, or cannot be asked, the site is left whole", async () => {
+		const refused = site({ "DELETE /domains": () => ({ status: 403, body: { status: 403, error: { title: "Forbidden", detail: "not a member of the org" } } }) });
+		await expect(itemWrite(refused.ctx, { action: "delete", item_id: ID, confirm: true })).rejects.toMatchObject({ code: "hub_error",
+			message: "ArcGIS Hub did not release the site's address (HTTP 403: not a member of the org). Nothing was deleted." });
+		expect(refused.calls.some((c) => c.url.endsWith(`/items/${ID}/delete`))).toBe(false);
+		const down = site({ [`GET /domains?siteId=${ID}`]: () => ({ status: 503, body: null }) });
+		await expect(itemWrite(down.ctx, { action: "delete", item_id: ID, confirm: true })).rejects.toMatchObject({ code: "hub_error" });
+		expect(down.calls.some((c) => c.url.endsWith("/delete"))).toBe(false);
+	});
+
+	it("a site with no address, an Enterprise site, and any other item make no call to release one", async () => {
+		silence();
+		const none = site({ [`GET /domains?siteId=${ID}`]: () => ({ status: 200, body: [] }) });
+		expect(await itemWrite(none.ctx, { action: "delete", item_id: ID, confirm: true })).toMatchObject({ deleted: true, released_addresses: [] });
+		expect(none.calls.some((c) => c.url.startsWith("DELETE /domains"))).toBe(false);
+
+		const portal = fakeCtx({ [`/content/items/${ID}`]: () => ({ id: ID, title: "Parks", type: "Site Application", owner: "jdoe_gis" }),
+			[`/content/items/${ID}/data`]: () => ({ values: { pages: [] } }), [`/content/items/${ID}/dependencies/listDependentsTo`]: () => ({ list: [] }),
+			[`${USER}/items/${ID}/delete`]: () => ({ success: true }) }, { ...props, isPortal: true });
+		expect(await itemWrite(portal.ctx, { action: "delete", item_id: ID, confirm: true })).toEqual({ item_id: ID, deleted: true, released_addresses: [], pages_left: [] });
+		expect(portal.calls.some((c) => c.via === "hub")).toBe(false);
+
+		const map = fakeCtx({ [`/content/items/${ID}`]: () => ({ id: ID, title: "M", type: "Web Map", owner: "jdoe_gis" }),
+			[`/content/items/${ID}/dependencies/listDependentsTo`]: () => ({ list: [] }), [`${USER}/items/${ID}/delete`]: () => ({ success: true }) });
+		expect(await itemWrite(map.ctx, { action: "delete", item_id: ID, confirm: true })).toEqual({ item_id: ID, deleted: true });
+		expect(map.calls.some((c) => c.via === "hub")).toBe(false);
 	});
 });
 

@@ -12,6 +12,9 @@
  * [{id, title, slug}], layout {sections, header, footer}, contentViews}. A section is {containment, isFooter, style
  * {background, rowLayout, color}, visibility, rows [{cards [{component {name, settings}, width 1-12}]}]}; each card's
  * settings below are the most common ones of that card in those sites.
+ * Deleting a site follows hub-common's deleteSite: on ArcGIS Online its domain records go first (DELETE
+ * /domains/?siteId=<id>), then the item; portal_item action=delete does that through the two helpers at the end of
+ * this file. Checked against the live service (2026-12): GET /domains?siteId=<id> answers a list, empty when none.
  * Left to the Hub editor: teams and groups (hub-common 31 creates none), custom domains, events, discussions,
  * galleries and catalogs of content.
  */
@@ -292,7 +295,8 @@ export async function createHubSite(ctx: Ctx, args: AppArgs) {
 		const item = await ctx.request(`${base(ctx)}/content/items/${id}`);
 		return { app: itemCard(item, ctx.props.portal), open: url, address: online ? hostname : subdomain,
 			sections: builtSections.length, pages: values.pages, sharing: "private: share the site (and its pages and what they show) with portal_share to let people in",
-			editor: "Teams, galleries of content, events and a custom domain are added in the Hub editor." };
+			editor: "Teams, galleries of content, events and a custom domain are added in the Hub editor.",
+			remove: "portal_item action=delete on the site releases its address together with the item." };
 	} catch (e) {
 		// nothing half-made is left: the address is released, then the items go
 		await cleanup(ctx, async () => {
@@ -300,6 +304,35 @@ export async function createHubSite(ctx: Ctx, args: AppArgs) {
 			for (const item of [...made].reverse()) await deleteItem(ctx, item).catch(() => undefined);
 		});
 		throw e;
+	}
+}
+
+// --- removing a site -------------------------------------------------------------------------------------------
+
+/** Item types that are sites: ArcGIS Hub's, and ArcGIS Enterprise Sites'. */
+export const SITE_TYPES = ["Hub Site Application", "Site Application"];
+
+/** The web addresses registered for a site with the Hub domain service; a portal has no such service, so none. */
+export async function siteAddresses(ctx: Ctx, siteId: string): Promise<string[]> {
+	if (ctx.props.isPortal || !ctx.hub) return [];
+	const res = await ctx.hub("GET", `/domains?siteId=${siteId}`);
+	if (res.status === 404) return [];
+	if (res.status >= 300 || !Array.isArray(res.body)) {
+		throw new ArcGISError(`ArcGIS Hub could not be asked for the site's addresses (HTTP ${res.status}). Nothing was deleted.`, "hub_error");
+	}
+	return res.body.map((d: any) => String(d?.hostname ?? "")).filter(Boolean);
+}
+
+/**
+ * Releases every address of a site, before its item is removed. Without this the item would go and the address stay
+ * registered to a site that no longer exists, taken for good.
+ */
+export async function releaseSiteAddresses(ctx: Ctx, siteId: string): Promise<void> {
+	const res = await ctx.hub!("DELETE", `/domains/?siteId=${siteId}`);
+	if (res.status >= 300 && res.status !== 404) {
+		const error = (Array.isArray(res.body) ? res.body[0] : res.body)?.error;
+		throw new ArcGISError(`ArcGIS Hub did not release the site's address (HTTP ${res.status}${error?.detail ? `: ${error.detail}` : ""}). `
+			+ "Nothing was deleted.", "hub_error");
 	}
 }
 
@@ -315,7 +348,8 @@ export const HUB_HELP = {
 	pages: "options.pages = [{title, sections}] (up to 5): each becomes a page of the site, linked from its menu.",
 	look: "colors = {header, header_text, background, text, link, button, button_text} (#rrggbb).",
 	address: "options.subdomain = the first part of the address (default from the title): <subdomain>-<org>.hub.arcgis.com on ArcGIS "
-		+ "Online, <portal>/apps/sites/#/<subdomain> on Enterprise. A taken one gets -1, -2...",
+		+ "Online, <portal>/apps/sites/#/<subdomain> on Enterprise. A taken one gets -1, -2... Deleting the site with portal_item "
+		+ "action=delete releases the address.",
 	example: '{"kind": "hub", "title": "Parks", "options": {"sections": [{"image": "https://.../hero.jpg", "cards": [{"type": "text", '
 		+ '"text": "<h1>City parks</h1>"}]}, {"rows": [[{"type": "stat", "target": "<layer id>", "title": "Parks"}, {"type": "stat", '
 		+ '"target": "<layer id>", "statistic": "sum", "field": "AREA_HA", "title": "Hectares"}]]}, {"cards": [{"type": "app", "item_id": '

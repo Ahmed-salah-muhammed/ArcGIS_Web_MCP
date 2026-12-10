@@ -1,7 +1,7 @@
 /**
  * portal_item: read one item (get: card + every layer/table of a service; data: its JSON) and change it (update,
  * move, protect/unprotect, delete, dependencies). Deleting a layer that has views fails with "has a related
- * Service item": the views go first.
+ * Service item": the views go first. Deleting a Hub site also releases the web address registered for it.
  */
 import { ArcGISError } from "../../arcgis";
 import type { Ctx } from "../shared/context";
@@ -10,6 +10,7 @@ import { type JobRef, pollJob, stillRunning } from "../shared/jobs";
 import { base, getItem, requireAllowed, requireId, resolveFolder, serviceLayers, userPath } from "../shared/lookup";
 import { layerMetadata, webmapDescription } from "../shared/metadata";
 import { audit, requireConfirm } from "../shared/safety";
+import { releaseSiteAddresses, siteAddresses, SITE_TYPES } from "../portal_app/hub";
 
 const UPDATABLE = new Set(["title", "snippet", "description", "tags", "accessInformation", "licenseInfo",
 	"typeKeywords", "spatialReference", "culture", "url"]);
@@ -92,17 +93,29 @@ export async function itemWrite(ctx: Ctx, args: ItemWriteArgs) {
 	if (args.action === "delete") {
 		const dependents = await ctx.request(`${base(ctx)}/content/items/${id}/dependencies/listDependentsTo`)
 			.catch(() => ({ list: [] }));
+		// a site also has a web address registered with ArcGIS Hub, and pages that are items of their own
+		const site = SITE_TYPES.includes(it.type) ? {
+			addresses: await siteAddresses(ctx, id),
+			pages: ((((await ctx.request(`${base(ctx)}/content/items/${id}/data`).catch(() => null))?.values?.pages ?? []) as any[])
+				.map((p) => ({ id: p.id as string, title: p.title as string }))),
+		} : null;
 		const preview = { item: itemCard(it, ctx.props.portal), protected: Boolean(it.protected),
-			items_that_use_it: (dependents.list ?? []).length, permanent: Boolean(args.permanent) };
+			items_that_use_it: (dependents.list ?? []).length, permanent: Boolean(args.permanent), ...(site ? { site } : {}) };
 		if (it.protected) {
 			throw new ArcGISError("Item is delete-protected; unprotect it first (portal_item action=unprotect) if the user "
 				+ "really wants it gone.", "protected");
 		}
-		requireConfirm(args.confirm, `Deleting ${it.type} '${it.title}'`, preview,
-			preview.items_that_use_it ? "Items that use it will break." : undefined);
+		const hints = [...(preview.items_that_use_it ? ["Items that use it will break."] : []),
+			...(site?.addresses.length ? [`Its address (${site.addresses.join(", ")}) is released: anyone can take it afterwards.`] : []),
+			...(site?.pages.length ? ["Its pages are items of their own and stay: delete them too if they are no longer needed."] : [])];
+		requireConfirm(args.confirm, `Deleting ${it.type} '${it.title}'`, preview, hints.join(" ") || undefined);
+		// the address goes first, as the Hub app does it: if Hub refuses, the site is left whole rather than half removed
+		if (site?.addresses.length) await releaseSiteAddresses(ctx, id);
 		const res = await ctx.request(`${path}/delete`, args.permanent ? { permanentDelete: true } : {});
-		audit(ctx.props, { tool: "portal_item", action: "delete", target: id, ok: Boolean(res.success) });
-		return { item_id: id, deleted: Boolean(res.success) };
+		audit(ctx.props, { tool: "portal_item", action: "delete", target: id, ok: Boolean(res.success),
+			...(site ? { details: { released: site.addresses } } : {}) });
+		return { item_id: id, deleted: Boolean(res.success),
+			...(site ? { released_addresses: site.addresses, pages_left: site.pages } : {}) };
 	}
 	throw new ArcGISError("action must be get | data | update | move | protect | unprotect | delete | dependencies.",
 		"bad_action");
