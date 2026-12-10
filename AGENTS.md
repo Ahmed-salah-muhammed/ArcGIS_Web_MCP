@@ -26,6 +26,7 @@
 
 - Never make authenticated ArcGIS calls with raw `fetch`. Go through `Ctx`: `request` sends the token in a POST body, `get` sends it in `X-Esri-Authorization`, `upload` handles multipart, and `public*` methods deliberately send no token. This also counts Cloudflare subrequests.
 - Validate every user- or item-supplied service URL with `requireAllowed`/`hostAllowed` before a token-bearing call. Only HTTPS portal/service hosts and explicit `ARCGIS_EXTRA_HOSTS` are allowed; never put a token in a URL or returned error.
+- The ArcGIS Hub API (`hub.arcgis.com/api/v3`) is the one service that is not ArcGIS REST: JSON in and out, the token bare in the `Authorization` header. It is reached only through `ctx.hub`, which exists only for ArcGIS Online accounts; do not add other callers of `hubApi`.
 - ArcGIS frequently returns an error object with HTTP 200. Preserve body-based error handling in `src/arcgis.ts` rather than relying on `Response.ok`.
 - Every write must emit `audit(...)`. Irreversible, bulk, public-sharing, or credit-spending work must call `requireConfirm(...)` with a useful preview before any side effect; `confirm_required` means nothing changed.
 - Multi-item/app creation must clean up partial items via `orRemove`/`cleanup`. Keep the request-budget reserve available for that cleanup.
@@ -36,6 +37,7 @@
 - Tool descriptions and schemas are sent to the model in every conversation. Keep them short and put long per-option detail where it is read on demand (as `portal_app` does with `action=templates` and `guide.ts`).
 - Results that can be large are capped by size as well as by count (`capRows`, `max_chars`), and say so when they are cut.
 - `registerTools` logs one `call` line per tool call (tool, action, ok, duration, requests) through `logCall`. Never log arguments or results.
+- New kinds of `portal_app` take their specifics in `options` (validated in the handler, documented in the kind's guide from `action=templates`) rather than as new schema fields; `test/tools/portal_app.test.ts` guards the schema's size.
 - App builders encode ArcGIS item JSON measured from real items or the ArcGIS API for Python. Do not invent unsupported Dashboard, StoryMaps, Survey123, or Experience Builder shapes; leave unverified capabilities to the native builder and cover verified shapes with fixture-based tests.
 
 ## Versioning

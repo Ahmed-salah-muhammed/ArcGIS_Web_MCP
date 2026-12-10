@@ -225,11 +225,13 @@ export const TOOL_DOCS: ToolDoc[] = [
 		],
 		inputs: [
 			{ name: "kind=instant", does: "An Instant App of a web map from any template (Basic, Sidebar...); options are the template's own settings, checked against it" },
-			{ name: "kind=dashboard", does: "An interactive dashboard of a layer: indicators (compared with last year or any reference), gauges, pie / bar / line charts (by date, split into stacked series, with target lines), list, table (cells coloured by condition), map, legend, details, embedded pages and images, in tabs if you like; category / date / number selectors in the header or a sidebar; filters on text, numbers and dates; widgets on several layers (each widget its own layer, filtering across layers through a shared or linked field, and by area when a polygon is selected on the map); selecting in one widget filters the others and the map; automatic when no widgets are given; mobile=true adds a phone view (one column: numbers, the map, the rest in tabs) to the same dashboard" },
+			{ name: "kind=dashboard", does: "An interactive dashboard of a layer: indicators (compared with last year or any reference), gauges, pie / bar / line charts (by date, split into stacked series, with target lines), list, table (cells coloured by condition), map, legend, details, embedded pages and images, in tabs if you like; category / date / number selectors in the header or a sidebar; filters on text, numbers and dates; widgets on several layers (each widget its own layer, filtering across layers through a shared or linked field, and by area when a polygon is selected on the map); selecting in one widget filters the others and the map; automatic when no widgets are given; arranged the way you choose (numbers on top, map focus, report, tabs, or a layout written out as rows, columns and tabs with sizes), in a theme of your own colours, with panels that carry their own colours, a welcome window, and no header if you like; mobile=true adds a phone view (one column: numbers, the map, the rest in tabs) to the same dashboard" },
 			{ name: "kind=experience", does: "An Experience Builder app built from the widgets you list (map, legend, layer list, basemaps, tables, bar / line / pie charts, lists, filters that preset or ask for values, live numbers, feature details, text, images, embedded pages) on a grid page with a header, each bound to a layer of your web map, with selections zooming the map and charts filtering it; or one of 50 templates with your web map in its maps; your theme and brand colour" },
 			{ name: "kind=storymap", does: "A story of blocks: headings, rich text, quotes, lists, images, maps, embeds, video, buttons, big numbers, swipe comparisons, sidecar slides and timelines, with a cover image and a navigation bar, in one of six themes" },
+			{ name: "kind=quickcapture", does: "An ArcGIS QuickCapture project on a feature layer: buttons that each add a feature with its attributes filled in (one per value of a field, one per layer, or the ones you list), in titled groups, with colours, photos, questions asked on press, and the map shown in the app" },
+			{ name: "kind=hub", does: "An ArcGIS Hub site (an Enterprise Site on a portal): sections of cards (text, images, maps, embedded apps and dashboards, live statistics of a layer, search, spacers) with background colours or images, extra pages linked from the menu, and theme colours; its web address is registered when it is made", confirm: "always" },
 			{ name: "kind=survey", does: "A Survey123 draft that opens in the web designer (portal_survey123 also makes XLSForms for Connect)" },
-			{ name: "kind=fieldmaps", does: "A web map ready for Field Maps: forms from the layers' fields with groups, hints, required and read-only fields, fields shown only when others meet a condition, and a photo element; optional offline" },
+			{ name: "kind=fieldmaps", does: "A web map ready for Field Maps: forms from the layers' fields with groups, hints, required and read-only fields, fields shown only when others meet a condition, and a photo element; offline behaviour (what is downloaded and synced), offline map areas from a bookmark, an extent or a polygon, feature search, and geofences that alert on entering or leaving a layer's features" },
 			{ name: "kind=exb_developer", does: "Registers Experience Builder Developer Edition and returns its client ID and setup steps" },
 			{ name: "kind=exb_widget", does: "A starter scaffold for an Experience Builder Developer Edition widget; returns files and an arcgis-exb-widget-dev hand-off, but writes nothing locally or in ArcGIS. Install the skill from the README instructions, or inspect matching SDK samples, add focused tests, and run npm run tscheck from client/" },
 		],
@@ -243,6 +245,17 @@ export const TOOL_DOCS: ToolDoc[] = [
 			"Experience Builder custom widgets are local scaffolds, not ArcGIS items. Install the full skill folder at `.github/skills/arcgis-exb-widget-dev/`; remote MCP users can copy it from [the repository skill folder](https://github.com/Ahmed-salah-muhammed/ArcGIS_Web_MCP/tree/main/.github/skills/arcgis-exb-widget-dev). Full setup and fallback steps are in the [README widget skill guide](https://github.com/Ahmed-salah-muhammed/ArcGIS_Web_MCP#installing-the-experience-builder-widget-skill).",
 			"Every app is written in shapes read from real items or the ArcGIS API for Python; what could not be verified is left to the app's builder: story images are linked by URL, surveys have no repeats, Experience Builder templates' widgets other than maps get their layers in the builder (apps built from widgets have them bound)."],
 		relatedPages: [{ title: "Agent Skills", id: "agent-skills" }],
+	},
+	{
+		name: "portal_solutions", category: "apps",
+		summary: "ArcGIS Solutions, read only: find a ready-made solution in Esri's catalogue, see what deploying it would create, and see what is deployed in your organization.",
+		actions: [
+			{ name: "search", does: "Esri's catalogue of solutions by text, most viewed first" },
+			{ name: "describe", does: "A solution's items by type and how to deploy it; or, for a deployment, the real items it is made of" },
+			{ name: "deployed", does: "The solutions deployed in your organization" },
+		],
+		examples: ["Is there an ArcGIS Solution for reporting potholes? What would it create?", "Which solutions are deployed in my organization?"],
+		notes: ["Deploying is done in the ArcGIS Solutions app: a solution is a dozen or more items that depend on each other."],
 	},
 	{
 		name: "portal_survey123", category: "apps",

@@ -2,7 +2,7 @@
  * What every tool handler receives: the signed-in user's props and the ways to call ArcGIS with their token.
  * Tests pass a fake context, so no network or ArcGIS SDK is needed.
  */
-import { type ArcGISProps, ArcGISError, arcgisGet, arcgisRequest, arcgisUpload, type UploadFile } from "../../arcgis";
+import { type ArcGISProps, ArcGISError, arcgisGet, arcgisRequest, arcgisUpload, hostAllowed, hubApi, type UploadFile } from "../../arcgis";
 
 /** Cloudflare's limit on the requests one Worker call may make, on the free plan. */
 export const DEFAULT_MAX_SUBREQUESTS = 50;
@@ -60,6 +60,8 @@ export type Ctx = {
 	publicGet?: Call; // GET of public JSON WITHOUT the token (Esri's app templates and version files)
 	publicUpload?: Upload; // multipart POST WITHOUT the token (Survey123's XLSForm converter)
 	publicPost?: Call; // form POST WITHOUT the token (Survey123's XForm-to-webform converter)
+	/** The ArcGIS Hub API (JSON, token in a header), on ArcGIS Online only: path under /api/v3, e.g. "/domains". */
+	hub?: (method: "GET" | "POST" | "DELETE", path: string, body?: unknown) => Promise<{ status: number; body: any }>;
 	budget?: Budget; // every request above takes one
 	progress?: (message: string, done?: number, total?: number) => void; // tells the client a long job is still going
 };
@@ -85,6 +87,9 @@ const READ_OPS = new Set(["query", "search", "queryrelatedrecords", "queryattach
 function lastSegment(url: string): string {
 	return url.replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop()!.toLowerCase();
 }
+
+/** ArcGIS Online's Hub; an Enterprise portal has no Hub API (its sites need none). */
+export const HUB_API = "https://hub.arcgis.com/api/v3";
 
 export type CtxOptions = { wait?: (ms: number) => Promise<void>; progress?: Ctx["progress"] };
 
@@ -139,5 +144,11 @@ export function makeCtx(props: ArcGISProps, extraHosts: string[] = [], maxSubreq
 		publicGet: (url, params = {}) => send(true, () => arcgisGet(url, params, null)),
 		publicUpload: (url, params, file) => send(false, () => arcgisUpload(url, params, file, null)),
 		publicPost: (url, params = {}) => send(false, () => arcgisRequest(url, params, null)),
+		// the token goes to hub.arcgis.com only for an ArcGIS Online account, the one case the allowlist admits it
+		...(!props.isPortal && hostAllowed(HUB_API, props.portal, extraHosts) ? { hub: (method, path, body) => {
+			if (method !== "GET") memo.clear(); // registering a site's address changes its item
+			budget.take();
+			return hubApi(`${HUB_API}${path}`, method, body, props.accessToken);
+		} } satisfies Pick<Ctx, "hub"> : {}),
 	};
 }

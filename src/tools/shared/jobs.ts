@@ -16,11 +16,12 @@ export type JobRef = { item_id: string; job_id: string; job_type: "publish" | "e
  * requests the answer itself still needs. "still processing" with a job to check later beats a call cut off midway.
  */
 export async function pollJob(ctx: Ctx, opts: { what: string; reserve: number; check: () => Promise<{ status?: string;
-	statusMessage?: string }>; failed: string }): Promise<string> {
+	statusMessage?: string }>; failed: string; maxMs?: number }): Promise<string> {
 	const wait = ctx.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 	let status = "processing";
 	let waited = 0;
-	for (let i = 0; status !== "completed" && waited < MAX_WAIT_MS && (ctx.budget?.left() ?? Infinity) > opts.reserve; i++) {
+	const limit = Math.min(opts.maxMs ?? MAX_WAIT_MS, MAX_WAIT_MS);
+	for (let i = 0; status !== "completed" && waited < limit && (ctx.budget?.left() ?? Infinity) > opts.reserve; i++) {
 		const delay = POLL_DELAYS_MS[i] ?? LATER_DELAY_MS;
 		await wait(delay);
 		waited += delay;

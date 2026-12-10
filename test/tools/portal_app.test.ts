@@ -1126,7 +1126,9 @@ describe("portal_app: Experience Builder Developer Edition", () => {
 	it("the description sent in every conversation stays short; the detail is in the guides", () => {
 		expect(tool.description.length).toBeLessThan(1200);
 		expect(tool.description).toContain("FIRST call action=templates");
-		expect(JSON.stringify(z.toJSONSchema(tool.schema)).length).toBeLessThan(12500);
+		// raised from 12,500 when dashboards gained arrangement / layout / colors / welcome / mobile and per-widget colours, and Hub
+		// sites confirm; what the newer kinds take (quickcapture, hub, field map areas) is in options and costs nothing here
+		expect(JSON.stringify(z.toJSONSchema(tool.schema)).length).toBeLessThan(13000);
 	});
 });
 

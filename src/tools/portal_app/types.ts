@@ -1,7 +1,9 @@
 /** The arguments portal_app takes, shared by every kind of app. */
+import type { Arrangement, Colors, LayoutNode, Welcome } from "./dashboard-layout";
 import type { Condition, DateUnit } from "./filters";
 
-export const APP_KINDS = ["instant", "dashboard", "experience", "storymap", "survey", "fieldmaps", "exb_developer", "exb_widget"] as const;
+export const APP_KINDS = ["instant", "dashboard", "experience", "storymap", "survey", "fieldmaps", "quickcapture", "hub", "exb_developer",
+	"exb_widget"] as const;
 export type AppKind = (typeof APP_KINDS)[number];
 
 export const WIDGET_TYPES = ["map", "indicator", "gauge", "pie", "bar", "line", "list", "table", "details", "legend", "text", "embed",
@@ -39,6 +41,12 @@ export type WidgetSpec = {
 	tab?: string;
 	/** dashboard with mobile=true: false leaves this widget out of the phone view. */
 	mobile?: boolean;
+	/** dashboard: this panel's own colours (#rrggbb), and a line of text above it. */
+	background?: string;
+	text_color?: string;
+	header_background?: string;
+	header_color?: string;
+	caption?: string;
 	/** "#rrggbb": an indicator's value, a bar or line chart's series. */
 	color?: string;
 	/** bar/line on a date field: one bar or point per day, month or year. */
@@ -177,6 +185,16 @@ export type AppArgs = {
 	extent_filter?: boolean;
 	/** dashboard: also a mobile view (a phone layout of the same widgets) in the same dashboard. */
 	mobile?: boolean;
+	/** dashboard: a named arrangement in place of the three columns (dashboard-layout.ts). */
+	arrangement?: Arrangement;
+	/** dashboard: the layout written out: rows / columns / tabs of widget numbers, with sizes. */
+	layout?: LayoutNode;
+	/** dashboard: a custom theme from a few colours, and the header's colours. */
+	colors?: Colors;
+	/** dashboard: a window shown when it opens. */
+	welcome?: Welcome;
+	/** hub: creating a site registers a web address, so it asks first. */
+	confirm?: boolean;
 	subtitle?: string;
 	logo_url?: string;
 	/** dashboard: where clicking the logo goes. */

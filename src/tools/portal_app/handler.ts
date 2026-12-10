@@ -9,13 +9,15 @@ import { createExperience, experienceTemplates } from "./experience";
 import { KIND_GUIDE } from "./guide";
 import { customWidget } from "./exb-widget";
 import { prepareFieldMaps } from "./fieldmaps";
+import { createHubSite, HUB_HELP } from "./hub";
 import { createInstant, instantTemplates, templateSettings } from "./instant";
+import { createQuickCapture, QUICKCAPTURE_HELP } from "./quickcapture";
 import { BLOCK_HELP, createStorymap, STORY_THEMES } from "./storymap";
 import { createSurvey } from "../portal_survey123/draft";
 import { APP_KINDS, type AppArgs } from "./types";
 
 const CREATE = { instant: createInstant, dashboard: createDashboard, experience: createExperience, storymap: createStorymap,
-	survey: createSurvey, fieldmaps: prepareFieldMaps, exb_developer: registerExbDeveloper,
+	survey: createSurvey, fieldmaps: prepareFieldMaps, quickcapture: createQuickCapture, hub: createHubSite, exb_developer: registerExbDeveloper,
 	exb_widget: async (_ctx: Ctx, args: AppArgs) => customWidget(args) } as const;
 
 export async function app(ctx: Ctx, args: AppArgs) {
@@ -37,6 +39,8 @@ export async function app(ctx: Ctx, args: AppArgs) {
 		if (kind === "experience") return { kind, guide, templates: experienceTemplates(), build_from_widgets: EXB_WIDGET_HELP };
 		if (kind === "storymap") return { kind, guide, themes: STORY_THEMES, blocks: BLOCK_HELP };
 		if (kind === "dashboard") return { kind, guide, widgets: WIDGET_HELP };
+		if (kind === "quickcapture") return { kind, guide, options: QUICKCAPTURE_HELP };
+		if (kind === "hub") return { kind, guide, content: HUB_HELP };
 		return { kind, guide, templates: null };
 	}
 	const out: any = await CREATE[kind](ctx, args);

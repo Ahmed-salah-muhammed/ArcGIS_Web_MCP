@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { defineTool, WRITES } from "../shared/mcp";
+import { confirm, defineTool, WRITES } from "../shared/mcp";
 import { app } from "./handler";
 import { QUESTION_TYPES } from "../portal_survey123/draft";
+import { ARRANGEMENTS } from "./dashboard-layout";
 import { CONDITION_OPS, DATE_UNITS } from "./filters";
 import { APP_KINDS, COLUMNS, PERIODS, SELECTOR_PLACES, SELECTOR_TYPES, STACKS, STATISTICS, STORY_BLOCKS, STYLES, WIDGET_TYPES } from "./types";
 
@@ -22,7 +23,9 @@ export const tool = defineTool({
 		+ "selectors on a feature layer and/or a web map; automatic when widgets are omitted; mobile=true adds a phone view to "
 		+ "the same dashboard) | experience (Experience Builder: "
 		+ "built from widgets on webmap_id, or from a template) | storymap (blocks, sections, or just a webmap_id) | survey (a "
-		+ "Survey123 draft from questions or a layer's fields) | fieldmaps (forms for a web map's editable layers) | exb_developer "
+		+ "Survey123 draft from questions or a layer's fields) | fieldmaps (forms for a web map's editable layers) | quickcapture "
+		+ "(a QuickCapture project: buttons that add features to a layer) | hub (an ArcGIS Hub site of sections, cards and pages; "
+		+ "confirm) | exb_developer "
 		+ "(registers Experience Builder Developer Edition; returns the client ID and the steps) | exb_widget (a custom widget "
 		+ "scaffold for Developer Edition, returned as files: nothing is written to ArcGIS; continue locally with the "
 		+ "arcgis-exb-widget-dev skill).",
@@ -53,6 +56,11 @@ export const tool = defineTool({
 			column: z.enum(COLUMNS).optional(),
 			tab: z.string().max(40).optional(),
 			mobile: z.boolean().optional(),
+			background: z.string().optional(),
+			text_color: z.string().optional(),
+			header_background: z.string().optional(),
+			header_color: z.string().optional(),
+			caption: z.string().max(200).optional(),
 			color: z.string().optional(),
 			period: z.enum(PERIODS).optional(),
 			rotated: z.boolean().optional(),
@@ -99,7 +107,12 @@ export const tool = defineTool({
 		style: z.enum(STYLES).optional(),
 		interactive: z.boolean().optional(),
 		extent_filter: z.boolean().optional(),
-		mobile: z.boolean().optional().describe("dashboard: also a phone layout (mobile view) in the same dashboard"),
+		mobile: z.boolean().optional().describe("dashboard: also a phone layout"),
+		arrangement: z.enum(ARRANGEMENTS).optional().describe("dashboard: how widgets are arranged"),
+		layout: z.record(z.string(), z.any()).optional().describe("dashboard: your own arrangement (rows / columns / tabs)"),
+		colors: z.record(z.string(), z.any()).optional().describe("dashboard / hub: your own colours (the guide lists them)"),
+		welcome: z.record(z.string(), z.any()).optional().describe("dashboard: a window shown on opening"),
+		confirm,
 		subtitle: z.string().max(200).optional(),
 		logo_url: z.string().optional(),
 		sections: z.array(z.object({ heading: z.string().optional(), text: z.string().optional(), webmap_id: z.string().optional() }))

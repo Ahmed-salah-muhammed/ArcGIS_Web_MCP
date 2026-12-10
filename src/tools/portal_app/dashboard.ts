@@ -23,6 +23,9 @@
  * web map), as dashboards allow. Across layers, actions follow the Actions tab's rules: a target on another layer is
  * filtered through a field both layers have (the same name, or paired in links: fieldMap source -> target), and
  * selecting a polygon on the map filters the other layers' widgets by geometry (what lies inside it).
+ * The arrangement, the colours and the welcome window are chosen per dashboard (dashboard-layout.ts): a named
+ * arrangement or a layout tree in place of the three columns, a custom theme from a few colours, panels with their
+ * own colours and caption, a header with its own colours or none at all.
  * mobile=true adds a mobileView next to desktopView, shaped like the mobile views of 14 public dashboards read from
  * ArcGIS Online (2026-11, schema 5.1.0 and 5.2.0): {type: "mobile", widgets, settings, layout, header, drawer}. Its
  * widgets are copies under their own ids (what "copy from desktop" makes), wired among themselves; elementMappings
@@ -37,6 +40,7 @@ import { itemCard } from "../shared/format";
 import { esc } from "../../pages/credit";
 import { addItem, addResource, orgHome, orRemove, portalSelf } from "../shared/items";
 import { base, requireId, resolveLayerUrl } from "../shared/lookup";
+import { arrange, color, customTheme, DEFINED_THEMES, layoutFrom, panelLook, type Placed, splashScreen } from "./dashboard-layout";
 import { arcadeTest, filterRule, filterSql, widgetFilter } from "./filters";
 import type { AppArgs, COLUMNS, PERIODS, SelectorSpec, WidgetSpec } from "./types";
 import { EXB_ONLY, ICONS } from "./types";
@@ -932,7 +936,21 @@ export async function createDashboard(ctx: Ctx, args: AppArgs) {
 	};
 	const specs = args.widgets?.length ? args.widgets : autoWidgets(l.info, Boolean(map));
 	const look: Look = { exec: args.style === "executive" };
-	const theme = args.theme ?? (look.exec ? "navy" : "light");
+	// "Midnight Blue" and "midnight_blue" are the theme midnight-blue. A name that is no theme does not stop the dashboard:
+	// it is made in the light theme, and the answer says so (it used to become light without a word).
+	const askedTheme = String(args.theme ?? (look.exec ? "navy" : "light")).trim().toLowerCase().replace(/[\s_]+/g, "-");
+	const knownTheme = askedTheme === "navy" || (DEFINED_THEMES as readonly string[]).includes(askedTheme);
+	const themeName = knownTheme ? askedTheme : "light";
+	const themeNote = knownTheme || args.colors ? null
+		: `theme '${args.theme}' is not a dashboard theme, so light was used. Themes: ${[...DEFINED_THEMES, "navy"].join(", ")}; colors makes one of your own.`;
+	// a custom theme is a resource of the dashboard: the navy one of the executive look, or one made from colors
+	const customScheme = args.colors ? customTheme(args.colors) : themeName === "navy" ? NAVY_THEME : null;
+	const theme = args.colors ? "custom" : themeName;
+	const headerColors = { background: args.colors?.header ?? args.header_color, text: args.colors?.header_text };
+	const headerLook = { ...(headerColors.background ? { backgroundColor: color(headerColors.background, "the header colour") } : {}),
+		...(headerColors.text ? { textColor: color(headerColors.text, "colors.header_text"), titleTextColor: color(headerColors.text, "colors.header_text") } : {}) };
+	const showHeader = args.options?.header !== false;
+	const welcome = args.welcome ? splashScreen(args.welcome, args.logo_url?.trim()) : null;
 	const logo = args.logo_url?.trim();
 	if (logo && !/^https:\/\/\S+$/i.test(logo)) throw new ArcGISError("logo_url must be an https link to an image.", "bad_argument");
 	const https = (u: string | undefined, what: string) => {
@@ -1013,9 +1031,19 @@ export async function createDashboard(ctx: Ctx, args: AppArgs) {
 		else if (s.type === "embed") w = embedWidget(s);
 		else throw new ArcGISError(`Unknown widget type '${(s as any).type}'.`, "bad_argument");
 		if (DATA_TYPES.has(w.type) && !meta.has(w.id)) meta.set(w.id, { layer: l });
+		panelLook(w, s);
+		if (s.caption && w.type !== "richTextWidget" && w.type !== "indicatorWidget") w.topCaption = caption(s.caption);
 		widgets.push(w);
 		placeWidget(columns, w.id, s);
 	}
+	// A layout written out, a named arrangement, or the three columns the widgets' types (and column / tab) give
+	const placed: Placed[] = widgets.map((w, i) => ({ id: w.id, type: specs[i].type, main: w === mapW,
+		name: String(specs[i].tab ?? specs[i].title ?? w.name ?? specs[i].type).trim().slice(0, 40) || specs[i].type }));
+	const arrangement = args.arrangement ?? "columns";
+	const desktopLayout = args.layout !== undefined ? layoutFrom(args.layout, placed)
+		: arrangement === "columns"
+			? layoutFor([{ ids: columns.left, width: 0.22 }, { ids: columns.center, width: 0.48 }, { ids: columns.right, width: 0.3 }])
+			: layoutFrom(arrange(arrangement, placed), placed);
 	// the map's own copy of each data layer, so selections can filter what the map draws
 	const used = [...new Map([...widgetLayers.filter((_, i) => DATA_TYPES.has(widgets[i].type)), ...selectorLayers].map((x) => [keyOf(x), x])).values()];
 	const mapWiring: MapWiring | null = mapW ? { widget: mapW, layers: used.flatMap((x) => {
@@ -1058,44 +1086,49 @@ export async function createDashboard(ctx: Ctx, args: AppArgs) {
 	}
 	const wired = args.interactive === false ? null : wireActions(widgets, mapWiring, args.extent_filter ?? true, meta, links);
 	const selected = wireSelectors(selectors, widgets, mapWiring, meta, links);
-	const at = args.selectors_at ?? (selectors.length > 2 ? "sidebar" : "header");
+	// without a header the selectors have one place left: the sidebar
+	const at = !showHeader ? "sidebar" : args.selectors_at ?? (selectors.length > 2 ? "sidebar" : "header");
 	const sidebarTitle = args.sidebar_title ? `<p><strong><span style="font-size:16px;">${esc(args.sidebar_title)}</span></strong></p>` : "";
 	// what the desktop and the phone headers share; the desktop one also holds the header's selectors
 	const header = { dashboardItemType: "panel", type: "header", title, logoSize: "small", backgroundImageSizing: "fit-height",
 		normalBackgroundImagePlacement: "left", horizontalBackgroundImagePlacement: "top", showSignOutMenu: false,
 		...(look.exec ? { showMargin: true } : {}), ...(logo ? { logoImageURL: logo } : {}), ...(logoLink ? { logoURL: logoLink } : {}),
-		menuContents: menu };
+		...headerLook, menuContents: menu };
 	const data = { version: "5.1.0", authoringApp: "ArcGIS Dashboards", authoringAppVersion: "5.1.0", maxPaginationRecords: 50000,
 		maxChartRecords: 10000, timeZone: "system",
-		theme: theme === "navy" ? { id: "user", type: "resource" } : { id: theme === "dark" ? "dark" : "light", type: "defined" },
+		theme: customScheme ? { id: "user", type: "resource" } : { id: themeName, type: "defined" },
 		numberPrefixOverrides: [["yotta", "Y"], ["zeta", "Z"], ["exa", "E"], ["peta", "P"], ["tera", "T"], ["giga", "G"], ["mega", "M"],
 			["kilo", "k"], ["base", ""], ["deci", "d", false], ["centi", "c", false], ["milli", "m", false], ["micro", "µ", false],
 			["nano", "n", false]].map(([key, symbol, enabled = true]) => ({ key, symbol, enabled })),
 		...(arcade.length ? { arcadeDataSourceItems: arcade } : {}),
 		desktopView: { type: "desktop", widgets, settings: { allowElementResizing: false, allowReset: false },
-			layout: layoutFor([{ ids: columns.left, width: 0.22 }, { ids: columns.center, width: 0.48 }, { ids: columns.right, width: 0.3 }]),
-			header: { ...header, selectors: at === "header" ? selectors.map((x) => x.widget) : [],
-				...(args.subtitle ? { subtitle: args.subtitle, subtitlePlacement: "sameLine" } : {}) },
-			...(at === "sidebar" && selectors.length ? { sidebar: { selectors: selectors.map((x) => x.widget), type: "sidebar", title: sidebarTitle } } : {}) },
+			layout: desktopLayout,
+			...(showHeader ? { header: { ...header, selectors: at === "header" ? selectors.map((x) => x.widget) : [],
+				...(args.subtitle ? { subtitle: args.subtitle, subtitlePlacement: "sameLine" } : {}) } } : {}),
+			...(at === "sidebar" && selectors.length ? { sidebar: { selectors: selectors.map((x) => x.widget), type: "sidebar", title: sidebarTitle } } : {}),
+			...(welcome ? { splashScreen: welcome } : {}) },
 		// on a phone the subtitle goes under the title, and the selectors open from a drawer whatever the desktop uses
 		...(phone ? { mobileView: { type: "mobile", widgets: phone.widgets, settings: { allowElementResizing: false, allowReset: false },
 			layout: mobileLayout(phone.entries),
-			header: { ...header, ...(args.subtitle ? { subtitle: args.subtitle, subtitlePlacement: "below" } : {}) },
-			...(phone.selectors.length ? { drawer: { dashboardItemType: "panel", type: "drawer", selectors: phone.selectors } } : {}) } } : {}),
+			...(showHeader ? { header: { ...header, ...(args.subtitle ? { subtitle: args.subtitle, subtitlePlacement: "below" } : {}) } } : {}),
+			...(phone.selectors.length ? { drawer: { dashboardItemType: "panel", type: "drawer", selectors: phone.selectors } } : {}),
+			...(welcome ? { splashScreen: welcome } : {}) } } : {}),
 		elementMappings: phone ? Object.fromEntries(phone.ids) : {} };
 	const { id } = await addItem(ctx, args.folder, { type: "Dashboard", title, text: JSON.stringify(data),
 		typeKeywords: phone ? "ArcGIS Dashboards,Dashboard,Mobile,Operations Dashboard" : "ArcGIS Dashboards,Dashboard,Operations Dashboard",
 		tags: (args.tags ?? ["arcgis-web-mcp", "Dashboard"]).join(","),
 		snippet: args.summary ?? `Dashboard of ${l.info.name ?? "a layer"}` });
 	return orRemove(ctx, [id], async () => {
-		if (theme === "navy") await addResource(ctx, id, "themes/user.json", JSON.stringify(NAVY_THEME));
+		if (customScheme) await addResource(ctx, id, "themes/user.json", JSON.stringify(customScheme));
 		const item = await ctx.request(`${base(ctx)}/content/items/${id}`);
 		return { app: itemCard(item, ctx.props.portal), open: `${orgHome(self, ctx.props.portal)}/apps/dashboards/${id}`,
 			widgets: widgets.map((w) => ({ type: w.type, name: w.name })),
 			data_from: used.map((x) => ({ layer: x.info.name ?? x.url, through: x.mapId ? "the web map" : "its item",
 				widgets: widgets.filter((w) => meta.get(w.id)?.layer && keyOf(meta.get(w.id)!.layer!) === keyOf(x)).length,
 				on_map: Boolean(mapWiring?.layers.some((m) => keyOf(m.layer) === keyOf(x))) })),
-			theme, style: look.exec ? "executive" : "classic", interactive: wired ?? false,
+			theme, ...(themeNote ? { theme_note: themeNote } : {}), style: look.exec ? "executive" : "classic",
+			arrangement: args.layout !== undefined ? "custom layout" : arrangement,
+			interactive: wired ?? false,
 			...(selected.length ? { selectors: { at, wired: selected } } : {}),
 			...(phone ? { mobile: { widgets: phone.widgets.map((w) => w.name), left_out: phone.leftOut.length ? phone.leftOut : null,
 				layout: "one column: indicators and gauges on top, the map, the other widgets in tabs; selectors in a drawer",

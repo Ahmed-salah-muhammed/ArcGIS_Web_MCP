@@ -22,6 +22,7 @@ import { tool as portalPublish } from "./portal_publish";
 import { tool as portalRest } from "./portal_rest";
 import { tool as portalSearch } from "./portal_search";
 import { tool as portalShare } from "./portal_share";
+import { tool as portalSolutions } from "./portal_solutions";
 import { tool as portalSurvey123 } from "./portal_survey123";
 import { tool as portalWhoami } from "./portal_whoami";
 import { type Ctx, DEFAULT_MAX_SUBREQUESTS, makeCtx } from "./shared/context";
@@ -30,7 +31,7 @@ import { logCall } from "./shared/safety";
 
 /** Everything portal_batch may call, in the order clients list them. */
 const BATCHABLE = [portalWhoami, portalSearch, portalGeocode, portalGeometry, portalAudit, portalItem, portalFolders, portalShare,
-	portalPublish, portalLayerQuery, portalLayerEdit, portalLayerSchema, portalMap, portalArcade, portalApp, portalSurvey123, portalGroups,
+	portalPublish, portalLayerQuery, portalLayerEdit, portalLayerSchema, portalMap, portalArcade, portalApp, portalSolutions, portalSurvey123, portalGroups,
 	portalRest] as ToolSpec[];
 
 export const TOOLS: ToolSpec[] = [...BATCHABLE, batchTool(new Map(BATCHABLE.map((t) => [t.name, t]))) as ToolSpec];

@@ -250,6 +250,25 @@ export async function arcgisUpload(url: string, params: Record<string, unknown>,
 	return withTimeout(url, UPLOAD_TIMEOUT_MS, async (signal) => parseArcGIS(await fetchImpl(url, { method: "POST", body: form, signal })));
 }
 
+/**
+ * The ArcGIS Hub API (https://hub.arcgis.com/api/v3) is not ArcGIS REST: it takes and answers JSON, and reads the
+ * token from the Authorization header, bare, as @esri/hub-common sends it. The status is part of the answer (404 on
+ * a hostname means "free"), so it is returned rather than thrown. The caller checks the host first.
+ */
+export async function hubApi(url: string, method: "GET" | "POST" | "DELETE", body: unknown, token: string,
+	fetchImpl: Fetch = fetch): Promise<{ status: number; body: any }> {
+	return withTimeout(url, REQUEST_TIMEOUT_MS, async (signal) => {
+		const res = await fetchImpl(url, { method, signal, headers: { Authorization: token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+			...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+		const text = await res.text();
+		let parsed: any = null;
+		try {
+			parsed = text ? JSON.parse(text) : null;
+		} catch { /* an empty or non-JSON body: the status says what happened */ }
+		return { status: res.status, body: parsed };
+	});
+}
+
 /** .../rest/services/X/FeatureServer[/N] -> .../rest/admin/services/X/FeatureServer[/N] (hosted services). */
 export function adminUrl(url: string): string {
 	if (!/\/rest\/services\//i.test(url)) {

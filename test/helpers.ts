@@ -16,7 +16,7 @@ export const props: ArcGISProps = {
 };
 
 export type Route = (params: Record<string, unknown>) => unknown;
-export type Call = { via: "request" | "get" | "upload" | "public"; url: string; params: Record<string, unknown>; file?: unknown };
+export type Call = { via: "request" | "get" | "upload" | "public" | "hub"; url: string; params: Record<string, unknown>; file?: unknown };
 
 /** Routes match by URL suffix (longest wins); every call is recorded so tests can prove what was NOT sent. */
 export function fakeCtx(routes: Record<string, Route>, p: ArcGISProps = props) {
@@ -36,6 +36,13 @@ export function fakeCtx(routes: Record<string, Route>, p: ArcGISProps = props) {
 		publicUpload: async (url, params, file) => answer("public", url, params, file),
 		publicPost: async (url, params) => answer("public", url, params),
 		wait: async () => {},
+		// the Hub API: routes are keyed "GET /domains/x" and answer {status, body}; an unknown one is a 404
+		hub: async (method, path, body) => {
+			const key = `${method} ${path}`;
+			calls.push({ via: "hub", url: key, params: (body ?? {}) as Record<string, unknown> });
+			const hit = Object.keys(routes).filter((k) => key.startsWith(k)).sort((a, b) => b.length - a.length)[0];
+			return (hit ? routes[hit]((body ?? {}) as Record<string, unknown>) : { status: 404, body: null }) as { status: number; body: any };
+		},
 	};
 	const urls = () => calls.map((c) => c.url);
 	return { ctx, calls, urls };
